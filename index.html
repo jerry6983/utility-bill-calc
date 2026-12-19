@@ -263,7 +263,7 @@ function calc(r){
   const a = usage(r.prev, r.cur), man = hasUse(r.use);
   const u = man ? r.use : a.u;
   const bu = u + (r.base || 0), fee = bu * r.price;   // （實際使用度數＋基本度數）× 每度價格
-  return {u, bu, man, roll: a.roll, fee, total: fee};
+  return {u, bu, man, roll: a.roll, fee, total: Math.round(r2(fee))};   // 費用四捨五入到整數
 }
 const optUse = v => { const s = String(v ?? '').trim(); return s === '' ? null : num(s); };
 function check(prev, cur, price, base, use){

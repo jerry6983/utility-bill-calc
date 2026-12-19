@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>電費水費計算</title>
+<meta name="claude:search" content="計算電費和水費的網頁工具，介面採用小本帳風格：淺灰藍底、靛藍主色、橘色重點與襯線字標題，底部浮動導覽切換總覽、電費、水費。輸入日期、上期與本期錶頭度數、每度價格和基本度數，以（實際使用度數＋基本度數）× 每度價格算出費用，實際使用度數也可手動填寫，錶頭超過 99999 歸零也能正確計算。紀錄可編輯或刪除，總覽把電費和水費整理成一張帳單並存成圖片傳給房東。">
+<meta name="theme-color" content="#EEF1F8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+/* 小本帳視覺：paper 底、ink 靛藍、橘色重點、襯線字標題與金額 */
+:root{color-scheme:light;--paper:#EEF1F8;--ink:#1D2340;--line:#E1E5F1;--mute:#6B7194;--soft:#F7F8FC;--org:#FF7A2F;--orgT:#FFF0E5;--blue:#3B82F6;--blueT:#E6F0FF;--bad:#C2333B;--acc:var(--org);--accT:var(--orgT)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+body.w{--acc:var(--blue);--accT:var(--blueT)}
+.brand{font-family:"Noto Serif TC","Songti TC",PMingLiU,serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:999px;border:1px solid var(--line);background:#fff;padding:0 16px;font-weight:700}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+input{width:100%;min-height:48px;font-size:16px;font-weight:700;padding:8px 12px;border:1px solid transparent;border-radius:14px;background:var(--paper)}
+input:focus{background:#fff;border-color:var(--org);outline:0}
+input::placeholder{color:#9AA1BE;font-weight:500}
+label{display:block;font-size:13px;color:var(--mute);margin-bottom:4px;font-weight:500}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.ico{width:1em;height:1em;fill:currentColor;vertical-align:-.12em}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px 8px}
+.top h1{margin:0;font-size:24px;font-weight:900;line-height:1.2;letter-spacing:.02em}
+.top p{margin:0;font-size:12px;color:var(--mute)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;color:var(--mute);white-space:nowrap}
+</style>
+<header class="wrap top">
+  <div><h1 class="brand" id="ttl">水電費總覽</h1><p id="tdate"></p></div>
+  <span class="chip" id="st">讀取中…</span>
+</header>
+
+<!-- ============ 總覽 ============ -->
+<style>
+.bill{background:#fff;border:1px solid var(--line);border-radius:28px;overflow:hidden;box-shadow:0 18px 40px -18px rgba(29,35,64,.45)}
+.bh{background:var(--ink);color:#fff;padding:12px 18px 15px;position:relative;display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.bh::after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--org) 50%,var(--blue) 50%)}
+.bh small{font-size:12px;opacity:.65}
+.bh h2{margin:0;font-size:21px;line-height:1.2;font-weight:900}
+.blk{padding:11px 16px;border-bottom:1px solid var(--line)}
+.bt2{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.ic{width:28px;height:28px;border-radius:10px;display:grid;place-items:center;font-size:17px;flex:none}
+.bt2 b{font-size:17px}
+.bt2 .fv{margin-left:auto;font-size:24px;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--paper);color:var(--mute)}
+.cells{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cells div{background:var(--soft);border-radius:11px;padding:5px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.cells .hl{background:var(--t)}
+.cells span{font-size:12px;color:var(--mute);white-space:nowrap}
+.cells b{font-size:16px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.fm{font-size:12px;color:var(--mute);margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tot{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 18px;background:var(--orgT)}
+.tot span{font-size:15px;font-weight:700;color:#8A4A1F}
+.tot b{font-size:30px;font-weight:900;line-height:1.1;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tot b small{font-size:14px;margin-right:4px;color:#8A4A1F;font-family:"Noto Sans TC",sans-serif}
+.nob{padding:24px 18px;color:var(--mute);text-align:center;font-size:15px}
+.mainb{width:100%;min-height:50px;border:0;border-radius:18px;background:var(--ink);color:#fff;font-size:17px;font-weight:900;letter-spacing:.06em;margin-top:10px;display:flex;align-items:center;justify-content:center;gap:8px}
+.err{color:var(--bad);font-size:13px;margin:6px 0 0}
+.err:empty{display:none}
+</style>
+<section id="home" class="wrap">
+  <div class="bill" id="bill"></div>
+  <button type="button" class="mainb" id="h-shot"><svg class="ico" viewBox="0 0 24 24"><path d="M9 4 7.5 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.5L15 4zm3 4.5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/></svg>存成圖片傳給房東</button>
+  <p class="err" id="h-err"></p>
+</section>
+
+<!-- ============ 電費／水費 計算 ============ -->
+<style>
+.hero{background:var(--ink);color:#fff;border-radius:32px;padding:20px;box-shadow:0 18px 40px -18px rgba(29,35,64,.55);margin-bottom:14px}
+.hero .lb{display:flex;align-items:center;gap:8px;font-size:14px;opacity:.8}
+.hero .lb i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--acc);color:#fff;font-size:14px;font-style:normal}
+.big{font-size:clamp(40px,11vw,56px);font-weight:900;line-height:1.1;margin:6px 0 12px;font-variant-numeric:tabular-nums}
+.big small{font-size:18px;margin-left:4px;font-family:"Noto Sans TC",sans-serif;opacity:.8}
+.rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rows div{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 12px}
+.rows span{display:block;font-size:12px;opacity:.65}
+.rows b{font-size:17px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rows .wide{grid-column:1/-1;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rows .wide span{display:inline}
+.roll{margin-top:8px;font-size:13px;color:#FFB37A}
+.card{background:#fff;border:1px solid var(--line);border-radius:28px;padding:18px}
+.card h2{margin:0 0 14px;font-size:19px;font-weight:900}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.f1{margin-bottom:12px}
+.save{width:100%;min-height:54px;border:0;border-radius:18px;background:var(--ink);color:#fff;font-size:17px;font-weight:900;letter-spacing:.08em}
+</style>
+<div id="calc" class="wrap">
+  <section class="hero" aria-live="polite">
+    <div class="lb"><i id="hico"></i><span id="hlb">本期電費</span></div>
+    <div class="big brand" id="r-total">0<small>元</small></div>
+    <div class="rows">
+      <div><span>實際使用度數</span><b id="r-use">0 度</b></div>
+      <div><span>基本度數</span><b id="r-base">0 度</b></div>
+      <div><span>計費度數</span><b id="r-bu">0 度</b></div>
+      <div><span>每度價格</span><b id="r-price">0 元</b></div>
+      <div class="wide"><span>算式</span><b id="r-fee">0 元</b></div>
+    </div>
+    <div class="roll" id="r-roll" hidden>錶頭已跨過 99999 歸零，已自動算進用量</div>
+  </section>
+
+  <form class="card" id="fm" novalidate>
+    <h2 class="brand" id="fh">新增電費紀錄</h2>
+    <div class="f1"><label for="f-date">日期</label><input type="date" id="f-date"></div>
+    <div class="f2">
+      <div><label for="f-prev">上期錶頭度數</label><input type="number" inputmode="decimal" id="f-prev" min="0" max="99999" step="any" placeholder="例如 99850"></div>
+      <div><label for="f-cur">本期錶頭度數</label><input type="number" inputmode="decimal" id="f-cur" min="0" max="99999" step="any" placeholder="例如 00120"></div>
+    </div>
+    <div class="f1"><label for="f-use">實際使用度數（留空＝自動用錶頭差計算）</label><input type="number" inputmode="decimal" id="f-use" min="0" step="any" placeholder="自動計算"></div>
+    <div class="f2">
+      <div><label for="f-price">每度價格（元）</label><input type="number" inputmode="decimal" id="f-price" min="0" step="any"></div>
+      <div><label for="f-base">基本度數（度）</label><input type="number" inputmode="decimal" id="f-base" min="0" step="any"></div>
+    </div>
+    <div class="f1"><label for="f-note">備註（選填）</label><input type="text" id="f-note" maxlength="60" placeholder="例如 11–12月"></div>
+    <p class="err" id="ferr"></p>
+    <button class="save" type="submit">儲存紀錄</button>
+  </form>
+
+  <style>
+  .hh{margin:22px 0 10px;font-size:20px;font-weight:900}
+  .sum{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.25fr) minmax(0,1.05fr);gap:8px;margin-bottom:12px}
+  .sum div{background:#fff;border:1px solid var(--line);border-radius:20px;padding:10px 12px}
+  .sum span{font-size:12px;color:var(--mute)}
+  .sum b{display:block;font-size:clamp(17px,4.6vw,24px);font-weight:900;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+  .sum b small{font-size:.6em;margin-left:2px;font-family:"Noto Sans TC",sans-serif;color:var(--mute)}
+  .list{display:grid;gap:10px}
+  .it{background:#fff;border:1px solid var(--line);border-radius:22px;padding:14px 16px}
+  .it .top2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .it .d{font-weight:700;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .it .t{font-size:22px;font-weight:900;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--acc)}
+  .it .kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:10px 0 8px}
+  .it .kv div{background:var(--soft);border-radius:12px;padding:6px 9px}
+  .it .kv .hl{background:var(--accT)}
+  .it .kv span{display:block;font-size:11px;color:var(--mute)}
+  .it .kv b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .it .m{font-size:12px;color:var(--mute)}
+  .it .bt{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+  .it .bt button{min-height:38px;font-size:13px;background:var(--paper);border:0;padding:0 16px}
+  .it .bt .dng{color:var(--bad);background:#FDECEC}
+  .empty{color:var(--mute);text-align:center;padding:28px 10px;border:2px dashed var(--line);border-radius:22px;background:var(--soft)}
+  </style>
+  <h2 class="hh brand" id="hh">電費紀錄</h2>
+  <div class="sum">
+    <div><span>筆數</span><b id="s-n">0</b></div>
+    <div><span>累計金額</span><b class="brand" id="s-t">0</b></div>
+    <div><span>平均使用</span><b id="s-a">0</b></div>
+  </div>
+  <div class="list" id="list"></div>
+</div>
+
+<!-- ============ 底部浮動導覽 ============ -->
+<style>
+.dock{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom));width:calc(100% - 24px);max-width:440px;z-index:20;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px;border-radius:28px;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);box-shadow:0 12px 32px -8px rgba(29,35,64,.35)}
+.dock button{border:0;border-radius:22px;min-height:52px;background:transparent;color:var(--mute);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:12px;padding:0}
+.dock button .ico{font-size:20px}
+.dock button[aria-selected=true]{background:var(--ink);color:#fff}
+</style>
+<nav class="dock" role="tablist">
+  <button role="tab" id="tab-h" aria-selected="true"><svg class="ico" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v10h-6v-6H9v6H3z"/></svg>總覽</button>
+  <button role="tab" id="tab-e" aria-selected="false"><svg class="ico" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>電費</button>
+  <button role="tab" id="tab-w" aria-selected="false"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2.5C8 7.5 5.5 11 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 11 16 7.5 12 2.5z"/></svg>水費</button>
+</nav>
+
+<!-- ============ 對話框 ============ -->
+<style>
+dialog{border:0;border-radius:28px;padding:0;background:#fff;color:var(--ink);width:min(520px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog::backdrop{background:rgba(29,35,64,.55)}
+.dl{padding:20px}
+.dl h3{margin:0 0 14px;font-size:20px;font-weight:900}
+.prev{background:var(--orgT);color:#8A4A1F;border-radius:14px;padding:10px 12px;font-size:14px;font-weight:700;margin-bottom:12px}
+.act{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.pri{background:var(--ink);color:#fff;border:0}
+.hint{font-size:13px;color:var(--mute);margin:0 0 12px}
+#shot{display:block;width:100%;border-radius:16px;margin-bottom:12px;border:1px solid var(--line)}
+</style>
+<dialog id="dlg">
+  <form class="dl" id="ef" novalidate>
+    <h3 class="brand" id="eh">編輯紀錄</h3>
+    <div class="f1"><label for="e-date">日期</label><input type="date" id="e-date"></div>
+    <div class="f2">
+      <div><label for="e-prev">上期錶頭度數</label><input type="number" inputmode="decimal" id="e-prev" min="0" max="99999" step="any"></div>
+      <div><label for="e-cur">本期錶頭度數</label><input type="number" inputmode="decimal" id="e-cur" min="0" max="99999" step="any"></div>
+    </div>
+    <div class="f1"><label for="e-use">實際使用度數（留空＝自動計算）</label><input type="number" inputmode="decimal" id="e-use" min="0" step="any" placeholder="自動計算"></div>
+    <div class="f2">
+      <div><label for="e-price">每度價格（元）</label><input type="number" inputmode="decimal" id="e-price" min="0" step="any"></div>
+      <div><label for="e-base">基本度數（度）</label><input type="number" inputmode="decimal" id="e-base" min="0" step="any"></div>
+    </div>
+    <div class="f1"><label for="e-note">備註</label><input type="text" id="e-note" maxlength="60"></div>
+    <div class="prev" id="eprev"></div>
+    <p class="err" id="eerr"></p>
+    <div class="act">
+      <button type="button" id="e-cancel">取消</button>
+      <button type="submit" class="pri">儲存修改</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="cdlg">
+  <div class="dl">
+    <h3 class="brand">刪除這筆紀錄？</h3>
+    <p id="ctxt" style="margin:0 0 16px"></p>
+    <div class="act">
+      <button type="button" id="c-no">取消</button>
+      <button type="button" id="c-yes" class="pri" style="background:var(--bad)">刪除</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="imgdlg">
+  <div class="dl">
+    <h3 class="brand">帳單圖片</h3>
+    <img id="shot" alt="水電費帳單圖片">
+    <p class="hint">手機可以長按圖片，選「儲存」或「分享」直接傳給房東。</p>
+    <p class="err" id="serr"></p>
+    <div class="act">
+      <button type="button" id="s-close">關閉</button>
+      <button type="button" id="s-share" hidden>分享</button>
+      <button type="button" class="pri" id="s-dl">下載圖片</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+{
+const MAX = 99999;
+const K = {
+  e:{name:'電費', price:7.5, base:0},
+  w:{name:'水費', price:7.5, base:0}
+};
+const ICON = {
+  e:'M13 2 4 14h7l-1 8 9-12h-7z',
+  w:'M12 2.5C8 7.5 5.5 11 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 11 16 7.5 12 2.5z'
+};
+const KS = {e:{main:'#FF7A2F', tint:'#FFF0E5'}, w:{main:'#3B82F6', tint:'#E6F0FF'}};
+const svg = k => `<svg class="ico" viewBox="0 0 24 24"><path d="${ICON[k]}"/></svg>`;
+const $ = id => document.getElementById(id);
+const LS = 'billcalc.v1';
+let kind = 'h', recs = [], col = null, editId = null, delId = null;
+
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : NaN; };
+const r2 = n => Math.round(n * 100) / 100;
+const fmt = n => r2(n).toLocaleString('zh-TW', {maximumFractionDigits:2});
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+
+function usage(prev, cur){
+  if (cur >= prev) return {u: cur - prev, roll:false};
+  return {u: (MAX + 1 - prev) + cur, roll:true};   // 跨過 99999 歸零
+}
+const hasUse = v => typeof v === 'number' && isFinite(v) && v >= 0;
+function calc(r){
+  const a = usage(r.prev, r.cur), man = hasUse(r.use);
+  const u = man ? r.use : a.u;
+  const bu = u + (r.base || 0), fee = bu * r.price;   // （實際使用度數＋基本度數）× 每度價格
+  return {u, bu, man, roll: a.roll, fee, total: fee};
+}
+const optUse = v => { const s = String(v ?? '').trim(); return s === '' ? null : num(s); };
+function check(prev, cur, price, base, use){
+  if ([prev,cur,price,base].some(isNaN)) return '請填完度數、每度價格與基本度數';
+  if (use !== null && use !== undefined && (isNaN(use) || use < 0)) return '實際使用度數需為 0 以上的數字';
+  if (prev < 0 || cur < 0 || prev > MAX || cur > MAX) return '錶頭度數需在 0 到 99999 之間';
+  if (price < 0 || base < 0) return '價格與基本度數不可為負數';
+  return '';
+}
+
+/* ---------- 儲存 ---------- */
+function loadLocal(){ try { recs = JSON.parse(localStorage.getItem(LS) || '[]'); } catch(e){ recs = []; } }
+function saveLocal(){ try { localStorage.setItem(LS, JSON.stringify(recs)); } catch(e){} }
+async function put(r){
+  if (col){ const {id, ...d} = r; await col.doc(id).set(d); }
+  else { const i = recs.findIndex(x => x.id === r.id); i < 0 ? recs.push(r) : recs[i] = r; saveLocal(); render(); }
+}
+async function del(id){
+  if (col) await col.doc(id).delete();
+  else { recs = recs.filter(x => x.id !== id); saveLocal(); render(); }
+}
+
+const byKind = k => recs.filter(r => r.kind === k).sort((a,b) => (b.date||'').localeCompare(a.date||'') || (b.ts||0) - (a.ts||0));
+
+/* ---------- 計算頁 ---------- */
+function fillDefaults(){
+  if (kind === 'h') return;
+  const last = byKind(kind)[0];
+  $('f-date').value = $('f-date').value || today();
+  $('f-prev').value = last ? last.cur : '';
+  $('f-cur').value = '';
+  $('f-use').value = '';
+  $('f-price').value = last ? last.price : K[kind].price;
+  $('f-base').value = last ? last.base : K[kind].base;
+  $('f-note').value = '';
+  preview();
+}
+
+function preview(){
+  const prev = num($('f-prev').value), cur = num($('f-cur').value), price = num($('f-price').value) || 0, base = num($('f-base').value) || 0;
+  const use = optUse($('f-use').value), ok = !isNaN(prev) && !isNaN(cur);
+  $('f-use').placeholder = ok ? '自動計算：' + fmt(usage(prev, cur).u) + ' 度' : '自動計算';
+  $('r-base').textContent = fmt(base) + ' 度';
+  $('r-price').textContent = fmt(price) + ' 元';
+  if (!ok && !hasUse(use)){
+    $('r-total').innerHTML = '0<small>元</small>'; $('r-use').textContent = '0 度'; $('r-bu').textContent = '0 度';
+    $('r-fee').textContent = '—'; $('r-roll').hidden = true; return;
+  }
+  const c = calc({prev: ok ? prev : 0, cur: ok ? cur : 0, price, base, use});
+  $('r-total').innerHTML = esc(fmt(c.total)) + '<small>元</small>';
+  $('r-use').textContent = fmt(c.u) + ' 度' + (c.man ? '（手動）' : '');
+  $('r-bu').textContent = fmt(c.bu) + ' 度';
+  $('r-fee').textContent = `(${fmt(c.u)}＋${fmt(base)}) × ${fmt(price)}`;
+  $('r-roll').hidden = !(c.roll && !c.man);
+}
+
+function renderCalc(){
+  const k = K[kind], list = byKind(kind);
+  $('hico').innerHTML = svg(kind);
+  $('hlb').textContent = '本期' + k.name;
+  $('fh').textContent = '新增' + k.name + '紀錄';
+  $('hh').textContent = k.name + '紀錄';
+  let tot = 0, use = 0;
+  $('list').innerHTML = list.length ? list.map(r => {
+    const c = calc(r); tot += c.total; use += c.u;
+    return `<div class="it">
+      <div class="top2"><div class="d">${esc(r.date)}${r.note ? '<span class="pill">' + esc(r.note) + '</span>' : ''}${c.man ? '<span class="pill">手動</span>' : c.roll ? '<span class="pill">歸零</span>' : ''}</div><div class="t brand">${esc(fmt(c.total))} 元</div></div>
+      <div class="kv"><div><span>上期</span><b>${esc(fmt(r.prev))}</b></div><div><span>本期</span><b>${esc(fmt(r.cur))}</b></div><div class="hl"><span>實際使用</span><b>${esc(fmt(c.u))} 度</b></div></div>
+      <div class="m">（${esc(fmt(c.u))} ＋ 基本 ${esc(fmt(r.base || 0))} 度）× ${esc(fmt(r.price))} 元 ＝ ${esc(fmt(c.total))} 元</div>
+      <div class="bt"><button type="button" data-ed="${esc(r.id)}">編輯</button><button type="button" class="dng" data-dl="${esc(r.id)}">刪除</button></div>
+    </div>`;
+  }).join('') : `<div class="empty">還沒有${k.name}紀錄，填上面的表單後按「儲存紀錄」</div>`;
+  $('s-n').textContent = list.length;
+  $('s-t').innerHTML = esc(fmt(tot)) + '<small>元</small>';
+  $('s-a').innerHTML = esc(fmt(list.length ? use / list.length : 0)) + '<small>度</small>';
+}
+
+/* ---------- 總覽帳單 ---------- */
+function billData(){
+  const items = ['e','w'].map(k => { const r = byKind(k)[0]; return r ? {k, r, c: calc(r)} : null; }).filter(Boolean);
+  const total = items.reduce((t, x) => t + x.c.total, 0);
+  const d = items.map(x => x.r.date).sort().pop() || today();
+  const [y, m] = d.split('-');
+  return {items, total, title: `${y} 年 ${+m} 月 水電費`};
+}
+function renderHome(){
+  const b = billData();
+  $('bill').innerHTML = `<div class="bh"><h2 class="brand">${esc(b.title)}</h2><small>製表 ${esc(today())}</small></div>`
+    + (b.items.length ? b.items.map(({k, r, c}) => { const t = KS[k]; return `<div class="blk" style="--t:${t.tint}">
+        <div class="bt2"><div class="ic" style="background:${t.tint};color:${t.main}">${svg(k)}</div><b>${K[k].name}</b>${c.roll && !c.man ? '<span class="pill">歸零</span>' : ''}<span class="fv brand">${esc(fmt(c.total))} 元</span></div>
+        <div class="cells">
+          <div><span>上期度數</span><b>${esc(fmt(r.prev))}</b></div>
+          <div><span>本期度數</span><b>${esc(fmt(r.cur))}</b></div>
+          <div class="hl"><span>實際使用</span><b>${esc(fmt(c.u))}</b></div>
+          <div><span>計費度數</span><b>${esc(fmt(c.bu))}</b></div>
+        </div>
+        <div class="fm">（實際 ${esc(fmt(c.u))} ＋ 基本 ${esc(fmt(r.base || 0))} 度）× ${esc(fmt(r.price))} 元</div>
+      </div>`; }).join('')
+      : '<div class="nob">還沒有紀錄。先到下方「電費」「水費」新增一筆。</div>')
+    + `<div class="tot"><span>合計應繳</span><b class="brand"><small>NT$</small>${esc(fmt(b.total))}</b></div>`;
+}
+
+/* 用 canvas 直接畫帳單圖片，排版固定不會跑掉 */
+async function drawBill(){
+  const b = billData(), W = 1080, P = 72, RH = 70;
+  const SANS = '"Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+  const SERIF = '"Noto Serif TC", "Songti TC", PMingLiU, serif';
+  const F = (w, z, f = SANS) => `${w} ${z}px ${f}`;
+  const txt = '水電費帳單合計應繳製表日期NT$元度年月上期本期實際使用基本計費每價格錶頭歸零0123456789,.-' + b.title;
+  try { await Promise.all([F(400,40), F(700,40), F(900,40), F(900,40,SERIF)].map(f => document.fonts.load(f, txt))); } catch(e){}
+  const blockH = 130 + 6 * RH + 130;
+  const H = 250 + (b.items.length ? b.items.length * blockH : 160) + 200 + 90;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
+  const T = (s, x, y, font, color, align = 'left') => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y); };
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#1D2340'; g.fillRect(0, 0, W, 250);
+  T('水電費帳單・製表日期 ' + today(), P, 92, F(500, 32), 'rgba(255,255,255,.7)');
+  T(b.title, P, 188, F(900, 72, SERIF), '#fff');
+  g.fillStyle = '#FF7A2F'; g.fillRect(0, 238, W / 2, 12);
+  g.fillStyle = '#3B82F6'; g.fillRect(W / 2, 238, W / 2, 12);
+  let y = 250;
+  if (!b.items.length){ T('還沒有紀錄', W / 2, y + 100, F(500, 36), '#6B7194', 'center'); y += 160; }
+  for (const {k, r, c} of b.items){
+    const t = KS[k];
+    g.fillStyle = t.tint; rr(P, y + 40, 72, 72, 20);
+    g.save(); g.translate(P + 12, y + 52); g.scale(2, 2); g.fillStyle = t.main; g.fill(new Path2D(ICON[k])); g.restore();
+    T(K[k].name, P + 96, y + 92, F(900, 48, SERIF), '#1D2340');
+    T(r.date, W - P, y + 90, F(400, 30), '#6B7194', 'right');
+    const rows = [['上期度數', fmt(r.prev)], ['本期度數', fmt(r.cur)], ['實際使用度數', fmt(c.u) + ' 度', 1],
+                  ['基本度數', fmt(r.base || 0) + ' 度'], ['計費度數', fmt(c.bu) + ' 度'], ['每度價格', fmt(r.price) + ' 元']];
+    let ry = y + 130;
+    for (const [l, v, hl] of rows){
+      if (hl){ g.fillStyle = t.tint; rr(P - 20, ry + 4, W - 2 * P + 40, RH - 8, 18); }
+      T(l, P, ry + 47, F(400, 32), '#6B7194');
+      T(v, W - P, ry + 48, F(hl ? 900 : 700, hl ? 40 : 36), '#1D2340', 'right');
+      if (!hl){ g.fillStyle = '#E1E5F1'; g.fillRect(P, ry + RH - 1, W - 2 * P, 2); }
+      ry += RH;
+    }
+    T(K[k].name, P, ry + 82, F(700, 38), '#1D2340');
+    T(fmt(c.total) + ' 元', W - P, ry + 88, F(900, 64, SERIF), t.main, 'right');
+    y += blockH;
+    g.fillStyle = '#E1E5F1'; g.fillRect(0, y - 2, W, 2);
+  }
+  g.fillStyle = '#FFF0E5'; g.fillRect(0, y, W, H - y);
+  T('合計應繳', P, y + 118, F(700, 40), '#8A4A1F');
+  const amt = fmt(b.total);
+  g.font = F(900, 92, SERIF); const aw = g.measureText(amt).width;
+  T(amt, W - P, y + 130, F(900, 92, SERIF), '#1D2340', 'right');
+  T('NT$', W - P - aw - 14, y + 128, F(700, 38), '#8A4A1F', 'right');
+  g.fillStyle = '#1D2340'; g.fillRect(0, y + 200, W, H - y - 200);
+  T('小本帳・水電費計算', W - P, y + 258, F(500, 28), 'rgba(255,255,255,.6)', 'right');
+  return cv;
+}
+
+let shotBlob = null;
+$('h-shot').addEventListener('click', async () => {
+  const bt = $('h-shot'); bt.disabled = true; $('h-err').textContent = '';
+  try {
+    const cv = await drawBill();
+    shotBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    $('shot').src = cv.toDataURL('image/png');
+    $('serr').textContent = '';
+    let canShare = false;
+    try { canShare = !!navigator.canShare?.({files:[new File([shotBlob], 'bill.png', {type:'image/png'})]}); } catch(e){}
+    $('s-share').hidden = !canShare;
+    $('imgdlg').showModal();
+  } catch(e){ $('h-err').textContent = '圖片產生失敗，可以直接用手機截圖這張帳單'; }
+  bt.disabled = false;
+});
+$('s-close').addEventListener('click', () => $('imgdlg').close());
+const shotName = () => '水電費帳單-' + today() + '.png';
+// 在 Claude 裡用 downloads；放在一般網站（Vercel）就用瀏覽器下載
+$('s-dl').addEventListener('click', async () => {
+  $('serr').textContent = '';
+  try {
+    let dl = null; try { dl = await window.claude?.use?.('downloads'); } catch(e){}
+    if (dl){
+      try { await dl.save({filename: shotName(), data: shotBlob}); }
+      catch(e){ await dl.save({filename: shotName(), data: new Uint8Array(await shotBlob.arrayBuffer())}); }
+      return;
+    }
+    const a = document.createElement('a'), url = URL.createObjectURL(shotBlob);
+    a.href = url; a.download = shotName(); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  } catch(e){ $('serr').textContent = '沒有下載成功，可以長按上面的圖片儲存'; }
+});
+// 手機可直接分享到 LINE
+$('s-share').addEventListener('click', async () => {
+  try { await navigator.share({files:[new File([shotBlob], shotName(), {type:'image/png'})], title:'水電費帳單'}); }
+  catch(e){ if (e.name !== 'AbortError') $('serr').textContent = '這個瀏覽器不能直接分享，請改用下載或長按圖片'; }
+});
+
+/* ---------- 切換 ---------- */
+function render(){
+  for (const k of ['h','e','w']) $('tab-' + k).setAttribute('aria-selected', kind === k);
+  document.body.classList.toggle('w', kind === 'w');
+  $('home').hidden = kind !== 'h';
+  $('calc').hidden = kind === 'h';
+  $('ttl').textContent = kind === 'h' ? '水電費總覽' : K[kind].name + '計算';
+  if (kind === 'h') renderHome(); else renderCalc();
+}
+function switchTo(k){
+  kind = k; render(); fillDefaults(); scrollTo(0, 0);
+  try { history.replaceState(null, '', '#' + ({h:'home', e:'electric', w:'water'})[k]); } catch(e){}
+}
+$('tab-h').addEventListener('click', () => switchTo('h'));
+$('tab-e').addEventListener('click', () => switchTo('e'));
+$('tab-w').addEventListener('click', () => switchTo('w'));
+['f-prev','f-cur','f-price','f-base','f-use'].forEach(id => $(id).addEventListener('input', preview));
+
+$('fm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const r = {id:'r' + Date.now() + Math.random().toString(36).slice(2,6), kind, date:$('f-date').value || today(),
+    prev:num($('f-prev').value), cur:num($('f-cur').value), price:num($('f-price').value), base:num($('f-base').value),
+    use:optUse($('f-use').value), note:$('f-note').value.trim(), ts:Date.now()};
+  const m = check(r.prev, r.cur, r.price, r.base, r.use);
+  $('ferr').textContent = m; if (m) return;
+  try { await put(r); fillDefaults(); } catch(err){ $('ferr').textContent = '儲存失敗，請再試一次'; }
+});
+
+/* ---------- 編輯／刪除 ---------- */
+function ePrev(){
+  const prev = num($('e-prev').value), cur = num($('e-cur').value), price = num($('e-price').value), base = num($('e-base').value), use = optUse($('e-use').value);
+  if (!isNaN(prev) && !isNaN(cur)) $('e-use').placeholder = '自動計算：' + fmt(usage(prev, cur).u) + ' 度';
+  const m = check(prev, cur, price, base, use);
+  if (m){ $('eprev').textContent = m; return; }
+  const c = calc({prev, cur, price, base, use});
+  $('eprev').textContent = `實際使用 ${fmt(c.u)} 度${c.man ? '（手動）' : c.roll ? '（已跨過 99999 歸零）' : ''}・應繳 ${fmt(c.total)} 元`;
+}
+['e-prev','e-cur','e-price','e-base','e-use'].forEach(id => $(id).addEventListener('input', ePrev));
+$('list').addEventListener('click', e => {
+  const ed = e.target.closest('[data-ed]'), dl = e.target.closest('[data-dl]');
+  if (ed){
+    const r = recs.find(x => x.id === ed.dataset.ed); if (!r) return;
+    editId = r.id;
+    $('eh').textContent = '編輯' + K[r.kind].name + '紀錄';
+    $('e-date').value = r.date; $('e-prev').value = r.prev; $('e-cur').value = r.cur;
+    $('e-price').value = r.price; $('e-base').value = r.base; $('e-note').value = r.note || '';
+    $('e-use').value = hasUse(r.use) ? r.use : '';
+    $('eerr').textContent = ''; ePrev(); $('dlg').showModal();
+  }
+  if (dl){
+    const r = recs.find(x => x.id === dl.dataset.dl); if (!r) return;
+    delId = r.id; $('ctxt').textContent = `${r.date}　${fmt(calc(r).total)} 元`;
+    $('cdlg').showModal();
+  }
+});
+$('e-cancel').addEventListener('click', () => $('dlg').close());
+$('ef').addEventListener('submit', async e => {
+  e.preventDefault();
+  const old = recs.find(x => x.id === editId); if (!old) return $('dlg').close();
+  const r = {...old, date:$('e-date').value || old.date, prev:num($('e-prev').value), cur:num($('e-cur').value),
+    price:num($('e-price').value), base:num($('e-base').value), use:optUse($('e-use').value), note:$('e-note').value.trim()};
+  const m = check(r.prev, r.cur, r.price, r.base, r.use);
+  $('eerr').textContent = m; if (m) return;
+  try { await put(r); $('dlg').close(); } catch(err){ $('eerr').textContent = '儲存失敗，請再試一次'; }
+});
+$('c-no').addEventListener('click', () => $('cdlg').close());
+$('c-yes').addEventListener('click', async () => { try { await del(delId); } catch(e){} $('cdlg').close(); });
+
+/* ---------- 啟動 ---------- */
+$('tdate').textContent = today();
+loadLocal();
+kind = location.hash === '#water' ? 'w' : location.hash === '#electric' ? 'e' : 'h';
+render(); fillDefaults();
+$('st').textContent = '本機';
+
+(async () => {
+  try {
+    const [d, u] = await Promise.all([window.claude?.use?.('db'), window.claude?.use?.('user')]);
+    if (!d || !u) return;
+    const id = await u.id(); if (!id) return;
+    const c = d.collection('data/users/' + id);
+    let first = true;
+    const timer = setTimeout(() => { $('st').textContent = '雲端較慢'; }, 10000);
+    c.onSnapshot(snap => {
+      clearTimeout(timer);
+      col = c;
+      recs = snap.docs.map(s => ({id:s.id, ...s.data()}));
+      $('st').textContent = '雲端同步';
+      render();
+      if (first){ first = false; fillDefaults(); }
+    }, () => { clearTimeout(timer); $('st').textContent = '離線・本機'; });
+  } catch(e){}
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
